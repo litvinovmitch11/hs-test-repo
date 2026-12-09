@@ -1,8 +1,12 @@
 module Part1.Tasks where
 
 myFact :: (Ord t, Num t) => t -> t
-myFact i = 
-  if i <= 1 then 1 else i * myFact (i - 1) 
+myFact = 
+  go 1 where 
+    go acc i = if i <= 1 
+      then acc 
+      else 
+        let acc' = acc * i in acc' `seq` go acc' (i - 1)
 
 normArg :: (RealFrac a, Floating a) => a -> a
 normArg x =
