@@ -24,8 +24,19 @@ graphP = do
     else fail "Expected 'digraph'"
   name <- optional Nothing (Just <$> identifierP)
   symbol "{"
+  statements <- many (statementP <* optional () (symbol ";"))
   symbol "}"
-  pure (Graph name [])
+  pure (Graph name statements)
+
+statementP :: Parser Statement
+statementP = do
+  source <- identifierP
+  hasArrow <- optional False (True <$ symbol "->")
+  if hasArrow
+    then do
+      target <- identifierP
+      pure (Edge source target [])
+    else pure (Node source [])
 
 identifierP :: Parser String
 identifierP = do

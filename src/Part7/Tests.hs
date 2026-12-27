@@ -3,7 +3,7 @@ module Part7.Tests where
 import Control.Applicative (empty, (<|>))
 import Data.Char (isUpper, toUpper)
 import Data.Either (isLeft)
-import Part7.Lang (Lang (Graph), parse)
+import Part7.Lang (Lang (Graph), Statement (Edge, Node), parse)
 import Part7.Parser (Parser, anyCharP, charP, eofP, optional, runParser, sepBy, sepBy1, stringP)
 import Test.Tasty.HUnit (Assertion, assertBool, (@?=))
 
@@ -202,3 +202,26 @@ unit_parseMalformedGraph = do
   assertBool "the input must end after the graph" (isLeft (parse "digraph {} extra"))
   assertBool "digraph must be a separate word" (isLeft (parse "digraphCFG {}"))
   assertBool "a bare name cannot be a keyword" (isLeft (parse "digraph NODE {}"))
+
+unit_parseNode :: Assertion
+unit_parseNode = do
+  parse "digraph { entry; }" @?= Right (Graph Nothing [Node "entry" []])
+  parse "digraph { entry }" @?= Right (Graph Nothing [Node "entry" []])
+
+unit_parseEdge :: Assertion
+unit_parseEdge = do
+  parse "digraph { entry -> exit }" @?= Right (Graph Nothing [Edge "entry" "exit" []])
+  parse "digraph{entry->exit;}" @?= Right (Graph Nothing [Edge "entry" "exit" []])
+
+unit_parseStatements :: Assertion
+unit_parseStatements = do
+  parse "digraph { a; b; a -> b; }"
+    @?= Right (Graph Nothing [Node "a" [], Node "b" [], Edge "a" "b" []])
+  parse "digraph CFG {\nentry -> exit\nentry; exit\n}"
+    @?= Right (Graph (Just "CFG") [Edge "entry" "exit" [], Node "entry" [], Node "exit" []])
+
+unit_parseMalformedEdge :: Assertion
+unit_parseMalformedEdge = do
+  assertBool "an edge needs a target" (isLeft (parse "digraph { a -> }"))
+  assertBool "a semicolon cannot be an edge target" (isLeft (parse "digraph { a -> ; }"))
+  assertBool "the arrow cannot contain whitespace" (isLeft (parse "digraph { a - > b }"))
