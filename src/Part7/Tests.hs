@@ -2,7 +2,7 @@ module Part7.Tests where
 
 import Data.Char (isUpper, toUpper)
 import Data.Either (isLeft)
-import Part7.Parser (anyCharP, charP, eofP, runParser)
+import Part7.Parser (Parser, anyCharP, charP, eofP, runParser)
 import Test.Tasty.HUnit (Assertion, assertBool, (@?=))
 
 unit_anyCharP :: Assertion
@@ -71,3 +71,48 @@ prop_applicativeInterchange c input =
   let transform = toUpper <$ anyCharP
    in runParser (transform <*> pure c) input
         == runParser (pure ($ c) <*> transform) input
+
+unit_monadSequence :: Assertion
+unit_monadSequence = do
+  let sameTwice = do
+        first <- anyCharP
+        charP first
+        pure first
+  runParser sameTwice "aabc" @?= Right ("bc", 'a')
+  runParser sameTwice "bb!" @?= Right ("!", 'b')
+  assertBool "the second character must match the first" (isLeft (runParser sameTwice "abbc"))
+  runParser sameTwice "" @?= runParser anyCharP ""
+
+unit_monadFail :: Assertion
+unit_monadFail = do
+  let failure = fail "bad" :: Parser Char
+      matchA = do
+        'a' <- anyCharP
+        pure ()
+  runParser failure "abc" @?= Left "bad"
+  runParser (failure >>= charP) "abc" @?= Left "bad"
+  runParser matchA "abc" @?= Right ("bc", ())
+  assertBool "a mismatched pattern in do causes a parse failure" (isLeft (runParser matchA "bbc"))
+
+prop_monadLeftIdentity :: Char -> String -> Bool
+prop_monadLeftIdentity c input =
+  runParser (pure c >>= charP) input == runParser (charP c) input
+
+prop_monadRightIdentity :: String -> Bool
+prop_monadRightIdentity input =
+  runParser (anyCharP >>= pure) input == runParser anyCharP input
+
+prop_monadAssociativity :: String -> Bool
+prop_monadAssociativity input =
+  let readSecond first = (,) first <$> anyCharP
+      readThird (first, second) = (,,) first second <$> anyCharP
+   in runParser ((anyCharP >>= readSecond) >>= readThird) input
+        == runParser (anyCharP >>= (\first -> readSecond first >>= readThird)) input
+
+prop_applicativeMonadAgreement :: String -> Bool
+prop_applicativeMonadAgreement input =
+  let pair = do
+        first <- anyCharP
+        second <- anyCharP
+        pure (first, second)
+   in runParser ((,) <$> anyCharP <*> anyCharP) input == runParser pair input

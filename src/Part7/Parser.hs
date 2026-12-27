@@ -32,10 +32,13 @@ instance Alternative Parser where
   empty = notImplementedYet
 
 instance Monad Parser where
-  (>>=) = notImplementedYet
+  parser >>= next = Parser $ \input ->
+    case runParser parser input of
+      Left message -> Left message
+      Right (rest, value) -> runParser (next value) rest
 
 instance MonadFail Parser where
-  fail = notImplementedYet
+  fail message = Parser $ \_ -> Left message
 
 -- | Проверяет что входная строка закончилась, иначе - ошибка
 eofP :: Parser ()
