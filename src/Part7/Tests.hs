@@ -3,6 +3,7 @@ module Part7.Tests where
 import Control.Applicative (empty, (<|>))
 import Data.Char (isUpper, toUpper)
 import Data.Either (isLeft)
+import Part7.Lang (Lang (Graph), parse)
 import Part7.Parser (Parser, anyCharP, charP, eofP, optional, runParser, sepBy, sepBy1, stringP)
 import Test.Tasty.HUnit (Assertion, assertBool, (@?=))
 
@@ -183,3 +184,21 @@ unit_sepBy1 = do
   runParser letters "a,b,a!" @?= Right ("!", "aba")
   assertBool "sepBy1 needs an element" (isLeft (runParser letters ""))
   assertBool "sepBy1 cannot start with a separator" (isLeft (runParser letters ",a"))
+
+unit_parseEmptyGraph :: Assertion
+unit_parseEmptyGraph = do
+  parse "digraph {}" @?= Right (Graph Nothing [])
+  parse "digraph{}" @?= Right (Graph Nothing [])
+
+unit_parseNamedEmptyGraph :: Assertion
+unit_parseNamedEmptyGraph = do
+  parse "  digraph CFG {\n}\n" @?= Right (Graph (Just "CFG") [])
+  parse "\tDiGraph _cfg2\t{\r\n}\r\n" @?= Right (Graph (Just "_cfg2") [])
+
+unit_parseMalformedGraph :: Assertion
+unit_parseMalformedGraph = do
+  assertBool "the graph needs an opening brace" (isLeft (parse "digraph }"))
+  assertBool "the graph needs a closing brace" (isLeft (parse "digraph {"))
+  assertBool "the input must end after the graph" (isLeft (parse "digraph {} extra"))
+  assertBool "digraph must be a separate word" (isLeft (parse "digraphCFG {}"))
+  assertBool "a bare name cannot be a keyword" (isLeft (parse "digraph NODE {}"))
