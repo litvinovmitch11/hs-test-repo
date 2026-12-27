@@ -11,11 +11,21 @@ import Util (notImplementedYet)
 newtype Parser a = Parser {runParser :: String -> Either String (String, a)}
 
 instance Functor Parser where
-  fmap = notImplementedYet
+  fmap transform parser = Parser $ \input ->
+    case runParser parser input of
+      Left message -> Left message
+      Right (rest, value) -> Right (rest, transform value)
 
 instance Applicative Parser where
-  pure = notImplementedYet
-  (<*>) = notImplementedYet
+  pure value = Parser $ \input -> Right (input, value)
+
+  functionParser <*> valueParser = Parser $ \input ->
+    case runParser functionParser input of
+      Left message -> Left message
+      Right (afterFunction, transform) ->
+        case runParser valueParser afterFunction of
+          Left message -> Left message
+          Right (rest, value) -> Right (rest, transform value)
 
 instance Alternative Parser where
   (<|>) = notImplementedYet
