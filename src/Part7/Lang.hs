@@ -2,7 +2,8 @@ module Part7.Lang (Lang (..), Statement (..), parse) where
 
 import Control.Applicative (many, (<|>))
 import Data.Char (isAsciiLower, isAsciiUpper, isDigit, toLower)
-import Part7.Parser (Parser, anyCharP, charP, eofP, optional, runParser, sepBy, stringP)
+import Data.List (isPrefixOf)
+import Part7.Parser (Parser (..), anyCharP, charP, eofP, optional, stringP)
 
 data Lang = Graph (Maybe String) [Statement]
   deriving (Show, Eq)
@@ -13,7 +14,9 @@ data Statement
   deriving (Show, Eq)
 
 parse :: String -> Either String Lang
-parse input = snd <$> runParser (graphP <* eofP) input
+parse input
+  | '\0' `elem` input = Left "NUL is not allowed in DOT input"
+  | otherwise = snd <$> runParser (graphP <* eofP) input
 
 graphP :: Parser Lang
 graphP = do
@@ -22,48 +25,81 @@ graphP = do
   if map toLower keyword == "digraph"
     then pure ()
     else fail "Expected 'digraph'"
-  name <- optional Nothing (Just <$> identifierP)
+  input <- remainingInput
+  name <- case input of
+    c : _ | c == '"' || isNameStart c -> Just <$> identifierP
+    _ -> pure Nothing
   symbol "{"
-  statements <- many (statementP <* optional () (symbol ";"))
+  statements <- statementsP
   symbol "}"
   pure (Graph name statements)
+
+statementsP :: Parser [Statement]
+statementsP = do
+  input <- remainingInput
+  case input of
+    '}' : _ -> pure []
+    [] -> fail "Expected '}'"
+    _ -> do
+      statement <- statementP <* optional () (symbol ";")
+      (statement :) <$> statementsP
 
 statementP :: Parser Statement
 statementP = do
   source <- identifierP
-  hasArrow <- optional False (True <$ symbol "->")
+  hasArrow <- nextIs "->"
   makeStatement <-
     if hasArrow
-      then Edge source <$> identifierP
+      then Edge source <$> (symbol "->" *> identifierAs "an edge target after '->'")
       else pure (Node source)
-  attributes <- optional [] attributesP
+  hasAttributes <- nextIs "["
+  attributes <- if hasAttributes then attributesP else pure []
   pure (makeStatement attributes)
 
 attributesP :: Parser [(String, String)]
-attributesP = symbol "[" *> sepBy attributeP (symbol ",") <* symbol "]"
+attributesP = do
+  symbol "["
+  emptyList <- nextIs "]"
+  attributes <- if emptyList then pure [] else attributeListP
+  symbol "]"
+  pure attributes
+  where
+    attributeListP = do
+      attribute <- attributeP
+      hasComma <- nextIs ","
+      rest <- if hasComma then symbol "," *> attributeListP else pure []
+      pure (attribute : rest)
 
 attributeP :: Parser (String, String)
 attributeP = do
-  key <- identifierP
+  key <- identifierAs "an attribute name"
   symbol "="
-  value <- identifierP
+  value <- identifierAs "an attribute value"
   pure (key, value)
 
 identifierP :: Parser String
-identifierP = quotedIdentifierP <|> bareIdentifierP
+identifierP = identifierAs "an identifier"
 
-bareIdentifierP :: Parser String
-bareIdentifierP = do
+identifierAs :: String -> Parser String
+identifierAs expected = do
+  input <- remainingInput
+  case input of
+    '"' : _ -> quotedIdentifierP
+    c : _ | isNameStart c -> bareIdentifierP expected
+    _ -> fail ("Expected " ++ expected)
+
+bareIdentifierP :: String -> Parser String
+bareIdentifierP expected = do
   name <- wordP
   if map toLower name `elem` ["strict", "graph", "digraph", "node", "edge", "subgraph"]
-    then fail "Expected an identifier"
+    then fail ("Expected " ++ expected ++ ", found keyword " ++ show name)
     else pure name
 
 quotedIdentifierP :: Parser String
 quotedIdentifierP = lexeme $ do
   charP '"'
   parts <- many quotedPart
-  charP '"'
+  charP '"' <|> fail "Unterminated quoted string"
   pure (concat parts)
   where
     quotedPart =
@@ -78,8 +114,16 @@ wordP = lexeme $ do
   rest <- many (satisfyP "a letter, digit or underscore" isNameChar)
   pure (first : rest)
   where
-    isNameStart c = isAsciiLower c || isAsciiUpper c || c == '_'
     isNameChar c = isNameStart c || isDigit c
+
+isNameStart :: Char -> Bool
+isNameStart c = isAsciiLower c || isAsciiUpper c || c == '_'
+
+nextIs :: String -> Parser Bool
+nextIs prefix = isPrefixOf prefix <$> remainingInput
+
+remainingInput :: Parser String
+remainingInput = Parser $ \input -> Right (input, input)
 
 symbol :: String -> Parser ()
 symbol text = lexeme (stringP text)

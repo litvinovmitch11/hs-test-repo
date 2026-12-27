@@ -286,3 +286,22 @@ unit_parseCFG = do
             Edge "then block" "exit" []
           ]
   parse source @?= Right expected
+
+unit_parseReportsSpecificErrors :: Assertion
+unit_parseReportsSpecificErrors = do
+  parse "digraph { a -> }" @?= Left "Expected an edge target after '->'"
+  parse "digraph { a [color=]; }" @?= Left "Expected an attribute value"
+  parse "digraph { a [color=red }" @?= Left "Expected ']'"
+  parse "digraph { a [label=\"abc]; }" @?= Left "Unterminated quoted string"
+  parse "digraph \"unfinished {}" @?= Left "Unterminated quoted string"
+  parse "digraph { a [label=\"x\0y\"] }" @?= Left "NUL is not allowed in DOT input"
+
+unit_parseSubsetBoundaries :: Assertion
+unit_parseSubsetBoundaries = do
+  assertBool "strict is outside the subset" (isLeft (parse "strict digraph { a -> b }"))
+  assertBool "comments outside strings are outside the subset" (isLeft (parse "digraph { a /* note */ -> b }"))
+  assertBool "default attributes are outside the subset" (isLeft (parse "digraph { node [shape=box]; a }"))
+  assertBool "only one attribute block is allowed" (isLeft (parse "digraph { a [color=red][shape=box] }"))
+  assertBool "subgraphs are outside the subset" (isLeft (parse "digraph { a -> { b c } }"))
+  assertBool "chains are outside the subset" (isLeft (parse "digraph { a -> b -> c }"))
+  assertBool "ports are outside the subset" (isLeft (parse "digraph { a:p -> b }"))
