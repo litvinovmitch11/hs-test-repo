@@ -225,3 +225,35 @@ unit_parseMalformedEdge = do
   assertBool "an edge needs a target" (isLeft (parse "digraph { a -> }"))
   assertBool "a semicolon cannot be an edge target" (isLeft (parse "digraph { a -> ; }"))
   assertBool "the arrow cannot contain whitespace" (isLeft (parse "digraph { a - > b }"))
+
+unit_parseNodeAttributes :: Assertion
+unit_parseNodeAttributes = do
+  parse "digraph { a [shape=box]; b []; }"
+    @?= Right (Graph Nothing [Node "a" [("shape", "box")], Node "b" []])
+
+unit_parseEdgeAttributes :: Assertion
+unit_parseEdgeAttributes = do
+  parse "digraph { a -> b [label=\"yes, continue\", color=green]; }"
+    @?= Right (Graph Nothing [Edge "a" "b" [("label", "yes, continue"), ("color", "green")]])
+  parse "digraph { a -> b []; }"
+    @?= Right (Graph Nothing [Edge "a" "b" []])
+
+unit_parseQuotedIdentifiers :: Assertion
+unit_parseQuotedIdentifiers = do
+  parse "digraph \"my graph\" { \"node\" -> \"exit block\" [\"label text\"=\"\"]; }"
+    @?= Right (Graph (Just "my graph") [Edge "node" "exit block" [("label text", "")]])
+  parse "digraph { a [label=\"  , ] = ; ->  \"]; }"
+    @?= Right (Graph Nothing [Node "a" [("label", "  , ] = ; ->  ")]])
+  parse "digraph { a [label=\"say \\\"hi\\\"\\l\"]; }"
+    @?= Right (Graph Nothing [Node "a" [("label", "say \"hi\"\\l")]])
+  parse "digraph { a [label=\"a\\\\\"]; }"
+    @?= Right (Graph Nothing [Node "a" [("label", "a\\\\")]])
+  parse "digraph { a [label=\"a\\\nb\"]; }"
+    @?= Right (Graph Nothing [Node "a" [("label", "ab")]])
+
+unit_parseMalformedAttributes :: Assertion
+unit_parseMalformedAttributes = do
+  assertBool "a quoted value needs a closing quote" (isLeft (parse "digraph { a [label=\"abc]; }"))
+  assertBool "attributes need a closing bracket" (isLeft (parse "digraph { a [color=red }"))
+  assertBool "a comma must be followed by an attribute" (isLeft (parse "digraph { a [color=red,]; }"))
+  assertBool "an attribute needs a value" (isLeft (parse "digraph { a [color=]; }"))

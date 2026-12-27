@@ -1,8 +1,8 @@
 module Part7.Lang (Lang (..), Statement (..), parse) where
 
-import Control.Applicative (many)
+import Control.Applicative (many, (<|>))
 import Data.Char (isAsciiLower, isAsciiUpper, isDigit, toLower)
-import Part7.Parser (Parser, anyCharP, eofP, optional, runParser, stringP)
+import Part7.Parser (Parser, anyCharP, charP, eofP, optional, runParser, sepBy, stringP)
 
 data Lang = Graph (Maybe String) [Statement]
   deriving (Show, Eq)
@@ -32,18 +32,45 @@ statementP :: Parser Statement
 statementP = do
   source <- identifierP
   hasArrow <- optional False (True <$ symbol "->")
-  if hasArrow
-    then do
-      target <- identifierP
-      pure (Edge source target [])
-    else pure (Node source [])
+  makeStatement <-
+    if hasArrow
+      then Edge source <$> identifierP
+      else pure (Node source)
+  attributes <- optional [] attributesP
+  pure (makeStatement attributes)
+
+attributesP :: Parser [(String, String)]
+attributesP = symbol "[" *> sepBy attributeP (symbol ",") <* symbol "]"
+
+attributeP :: Parser (String, String)
+attributeP = do
+  key <- identifierP
+  symbol "="
+  value <- identifierP
+  pure (key, value)
 
 identifierP :: Parser String
-identifierP = do
+identifierP = quotedIdentifierP <|> bareIdentifierP
+
+bareIdentifierP :: Parser String
+bareIdentifierP = do
   name <- wordP
   if map toLower name `elem` ["strict", "graph", "digraph", "node", "edge", "subgraph"]
     then fail "Expected an identifier"
     else pure name
+
+quotedIdentifierP :: Parser String
+quotedIdentifierP = lexeme $ do
+  charP '"'
+  parts <- many quotedPart
+  charP '"'
+  pure (concat parts)
+  where
+    quotedPart =
+      "\"" <$ stringP "\\\""
+        <|> "\\\\" <$ stringP "\\\\"
+        <|> "" <$ stringP "\\\n"
+        <|> (: []) <$> satisfyP "a quoted character" (/= '"')
 
 wordP :: Parser String
 wordP = lexeme $ do
