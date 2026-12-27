@@ -257,3 +257,32 @@ unit_parseMalformedAttributes = do
   assertBool "attributes need a closing bracket" (isLeft (parse "digraph { a [color=red }"))
   assertBool "a comma must be followed by an attribute" (isLeft (parse "digraph { a [color=red,]; }"))
   assertBool "an attribute needs a value" (isLeft (parse "digraph { a [color=]; }"))
+
+unit_parseCFG :: Assertion
+unit_parseCFG = do
+  let source =
+        unlines
+          [ "digraph CFG {",
+            "  entry;",
+            "  check [shape=diamond, label=\"x > 0\"];",
+            "  \"then block\" [label=\"increment x\"];",
+            "  exit",
+            "  entry -> check;",
+            "  check -> \"then block\" [label=\"true\"];",
+            "  check -> exit [label=\"false, skip\"];",
+            "  \"then block\" -> exit;",
+            "}"
+          ]
+      expected =
+        Graph
+          (Just "CFG")
+          [ Node "entry" [],
+            Node "check" [("shape", "diamond"), ("label", "x > 0")],
+            Node "then block" [("label", "increment x")],
+            Node "exit" [],
+            Edge "entry" "check" [],
+            Edge "check" "then block" [("label", "true")],
+            Edge "check" "exit" [("label", "false, skip")],
+            Edge "then block" "exit" []
+          ]
+  parse source @?= Right expected
