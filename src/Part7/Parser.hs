@@ -28,8 +28,15 @@ instance Applicative Parser where
           Right (rest, value) -> Right (rest, transform value)
 
 instance Alternative Parser where
-  (<|>) = notImplementedYet
-  empty = notImplementedYet
+  empty = fail ""
+
+  first <|> second = Parser $ \input ->
+    case runParser first input of
+      Right result -> Right result
+      Left firstError ->
+        case runParser second input of
+          Left "" -> Left firstError
+          result -> result
 
 instance Monad Parser where
   parser >>= next = Parser $ \input ->

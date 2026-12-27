@@ -1,5 +1,6 @@
 module Part7.Tests where
 
+import Control.Applicative (empty, (<|>))
 import Data.Char (isUpper, toUpper)
 import Data.Either (isLeft)
 import Part7.Parser (Parser, anyCharP, charP, eofP, runParser)
@@ -116,3 +117,33 @@ prop_applicativeMonadAgreement input =
         second <- anyCharP
         pure (first, second)
    in runParser ((,) <$> anyCharP <*> anyCharP) input == runParser pair input
+
+unit_alternativeChoice :: Assertion
+unit_alternativeChoice = do
+  let matchAB = charP 'a' *> charP 'b'
+      matchAC = charP 'a' *> charP 'c'
+  runParser (pure 'x' <|> pure 'y') "abc" @?= Right ("abc", 'x')
+  runParser (matchAB <|> matchAC) "ac!" @?= Right ("!", ())
+  runParser (matchAB <|> pure ()) "ac!" @?= Right ("ac!", ())
+
+unit_alternativeErrors :: Assertion
+unit_alternativeErrors = do
+  let first = fail "first error" :: Parser Char
+      second = fail "second error" :: Parser Char
+  runParser (empty :: Parser Char) "abc" @?= Left ""
+  runParser (first <|> second) "abc" @?= Left "second error"
+  runParser (first <|> empty) "abc" @?= Left "first error"
+  runParser (empty <|> second) "abc" @?= Left "second error"
+
+prop_alternativeIdentity :: String -> Bool
+prop_alternativeIdentity input =
+  runParser (empty <|> anyCharP) input == runParser anyCharP input
+    && runParser (anyCharP <|> empty) input == runParser anyCharP input
+
+prop_alternativeAssociativity :: String -> Bool
+prop_alternativeAssociativity input =
+  let first = charP 'a' *> charP 'b'
+      second = charP 'a' *> charP 'c'
+      third = charP 'd'
+   in runParser ((first <|> second) <|> third) input
+        == runParser (first <|> (second <|> third)) input
