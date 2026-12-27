@@ -1,7 +1,6 @@
 module Part7.Parser where
 
 import Control.Applicative (Alternative (..))
-import Util (notImplementedYet)
 
 {-
 Парсер представляет из себя функцию из входной строки в один из двух вариантов
@@ -70,16 +69,19 @@ anyCharP = Parser $ \input ->
 
 -- | Пытается прочитать заданную строку, если не получилось - ошибка
 stringP :: String -> Parser ()
-stringP s = notImplementedYet
+stringP = mapM_ charP
 
 -- | Парсит 0 и больше раз `p` разделенный `sepP`.
 sepBy :: Parser a -> Parser b -> Parser [a]
-sepBy p sepP = notImplementedYet
+sepBy element separator = optional [] (sepBy1 element separator)
 
 -- | Парсит 1 и больше раз `p` разделенный `sepP`.
 sepBy1 :: Parser a -> Parser b -> Parser [a]
-sepBy1 p sepP = notImplementedYet
+sepBy1 element separator = do
+  first <- element
+  rest <- many (separator *> element)
+  pure (first : rest)
 
 -- | Парсит p, если не получилось возвращает дефолтное значение
 optional :: a -> Parser a -> Parser a
-optional def p = notImplementedYet
+optional fallback parser = parser <|> pure fallback

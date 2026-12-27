@@ -3,7 +3,7 @@ module Part7.Tests where
 import Control.Applicative (empty, (<|>))
 import Data.Char (isUpper, toUpper)
 import Data.Either (isLeft)
-import Part7.Parser (Parser, anyCharP, charP, eofP, runParser)
+import Part7.Parser (Parser, anyCharP, charP, eofP, optional, runParser, sepBy, sepBy1, stringP)
 import Test.Tasty.HUnit (Assertion, assertBool, (@?=))
 
 unit_anyCharP :: Assertion
@@ -147,3 +147,39 @@ prop_alternativeAssociativity input =
       third = charP 'd'
    in runParser ((first <|> second) <|> third) input
         == runParser (first <|> (second <|> third)) input
+
+unit_stringP :: Assertion
+unit_stringP = do
+  runParser (stringP "->") "->exit" @?= Right ("exit", ())
+  runParser (stringP "") "abc" @?= Right ("abc", ())
+  assertBool "stringP rejects a different character" (isLeft (runParser (stringP "->") "-exit"))
+  assertBool "stringP rejects an incomplete prefix" (isLeft (runParser (stringP "->") "-"))
+
+unit_optional :: Assertion
+unit_optional = do
+  runParser (optional 'x' anyCharP) "abc" @?= Right ("bc", 'a')
+  runParser (optional 'x' anyCharP) "" @?= Right ("", 'x')
+  let optionalAB = optional "default" ("matched" <$ stringP "ab")
+  runParser optionalAB "ac!" @?= Right ("ac!", "default")
+
+letterAB :: Parser Char
+letterAB = ('a' <$ charP 'a') <|> ('b' <$ charP 'b')
+
+unit_sepBy :: Assertion
+unit_sepBy = do
+  let letters = sepBy letterAB (charP ',')
+  runParser letters "" @?= Right ("", "")
+  runParser letters "!" @?= Right ("!", "")
+  runParser letters "a" @?= Right ("", "a")
+  runParser letters "a,b!" @?= Right ("!", "ab")
+  runParser letters "a," @?= Right (",", "a")
+  runParser (letters <* eofP) "a,b" @?= Right ("", "ab")
+  assertBool "a complete list rejects a trailing comma" (isLeft (runParser (letters <* eofP) "a,"))
+
+unit_sepBy1 :: Assertion
+unit_sepBy1 = do
+  let letters = sepBy1 letterAB (charP ',')
+  runParser letters "a!" @?= Right ("!", "a")
+  runParser letters "a,b,a!" @?= Right ("!", "aba")
+  assertBool "sepBy1 needs an element" (isLeft (runParser letters ""))
+  assertBool "sepBy1 cannot start with a separator" (isLeft (runParser letters ",a"))
